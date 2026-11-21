@@ -45,6 +45,8 @@
     ol { margin: 0; padding-left: 20px; }
     code { overflow-wrap: anywhere; background: rgba(0, 0, 0, .45); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; }
     .note { color: var(--muted); font-size: .92rem; margin: 10px 0 0; }
+    .option { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 12px; color: var(--muted); }
+    .option input { margin-top: 5px; }
     footer { text-align: center; color: var(--muted); font-size: .85rem; }
   </style>
 </head>
@@ -84,6 +86,15 @@
 
   <section>
     <h2>3. Create the package</h2>
+    <!-- rr6-nx-installer (2026-11-21, as culdcept-nx-installer): the music's Opus and the movies' H.265 re-encodes -->
+    <label class="option"><input id="audio" type="checkbox" checked>
+      <span>Re-encode the music to Opus (recommended: the 20 tracks, 765 MB, become about 72 MB, and the DLC music packs
+        about a tenth of their size; 128 kbit/s). Needs a browser with an Opus encoder (Chrome, Edge or Firefox); without
+        one, or unticked, the music is packed as it is.</span></label>
+    <label class="option"><input id="movies" type="checkbox" checked>
+      <span>Re-encode the movies to H.265 (recommended: they become well under half their size, and the Switch's video
+        hardware plays them instead of the game decoding MPEG-1 on the CPU). Needs a browser with an H.265 encoder
+        (Chrome or Edge on a recent graphics card); without one, or unticked, the movies are packed as they are.</span></label>
     <button id="create" class="primary" disabled>Create rr6-nx.zip</button>
     <p class="note">The game files are packed on all of this computer's cores: the three RRM archives with LZ4 (level 9,
       256 KB blocks), the videos, the music and the sounds with ZXC (level 7, 512 KB blocks). About 800 MB smaller on the

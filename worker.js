@@ -8,10 +8,18 @@
 import { CODECS, codecFor, pack, SUFFIX } from './lib/lz4b.js';
 import { workerPool } from './lib/pool.js';
 import { ZipWriter } from './lib/zip.js';
+// 2026-11-21 (the user: "rencoding audio as opus and videos as h.265 copy what culdcept saga does"): the music as
+// Opus (NAME.opcm: pack_bgm.bin and each DLC music pack) and the movies as H.265 (NAME.sfd.hevc), as
+// culdcept-nx-installer does (credit culdcept-nx).
+import { canEncodeOpus, makeOpcm } from './lib/opcm.js';
+import { canEncodeHevc, reencodeSfd } from './lib/sfdh.js';
 
 const ROOT = 'switch/rr6-nx';
 // The share of a file left after packing, for the size of the download before it is known (rr6-nx's measures).
-const KEPT = { lz4: 0.80, zxc: 0.94 };
+const KEPT = { lz4: 0.80, zxc: 0.94, opus: 0.095, hevc: 0.225 };  // hevc: 2026-11-21, ZXC-packed (about 0.9 of 0.25)
+// The movies' H.265 bitrate as a share of their MPEG-1 video's, and a keyframe every GOP frames (rr6-nx's
+// tools/hevc_sfd_pack.py measures; docs/progress-log.md).
+const MOVIE_FRACTION = 0.35, MOVIE_GOP = 120;
 const log = (text) => postMessage({ type: 'log', text });
 
 async function fetchBytes(url) {
@@ -77,6 +85,11 @@ function gameFiles(entries) {
   }));
 }
 
+async function* blobChunks(blob, size = 8 << 20) {
+  for (let at = 0; at < blob.size; at += size)
+    yield new Uint8Array(await blob.slice(at, Math.min(blob.size, at + size)).arrayBuffer());
+}
+
 async function* chunks(file, size = 8 << 20) {
   for (let at = 0; at < file.size; at += size) yield await file.read(at, Math.min(size, file.size - at));
 }
@@ -121,6 +134,19 @@ self.onmessage = async ({ data }) => {
     log(`LZ4 ${version(workers[0].version)} and ZXC ${version(workers[0].zxcVersion)} ready on ${cores} threads ` +
         `(${seconds()} s).`);
 
+    // the re-encodes the page asked for, when this browser has the encoders (WebCodecs)
+    const options = data.options || {};
+    const opus = !!options.audio && await canEncodeOpus();
+    const hevc = !!options.movies && await canEncodeHevc();
+    if (options.audio && !opus) log('This browser has no Opus encoder: the music is packed as it is.');
+    if (options.movies && !hevc) log('This browser has no H.265 encoder: the movies are packed as they are.');
+    let mpeg1 = null;
+    if (hevc) {
+      const { default: createMpeg1Module } = await import('./wasm/mpeg1.mjs');
+      mpeg1 = await createMpeg1Module();
+    }
+    const reencoded = (path) => (opus && path.toLowerCase() === 'pack_bgm.bin' ? 'opus' :
+                                 hevc && path.toLowerCase().endsWith('.sfd') ? 'hevc' : null);
     const dlc = gameFiles(data.dlc || []);
     const game = files.filter((f) => !f.path.startsWith('$SystemUpdate/'));
     const totalIn = nro.length + extras.reduce((n, f) => n + f.bytes.length, 0) + game.reduce((n, f) => n + f.size, 0) +
@@ -128,14 +154,53 @@ self.onmessage = async ({ data }) => {
     let doneIn = 0;
     const counted = (n) => { doneIn += n; postMessage({ type: 'progress', fraction: doneIn / totalIn }); };
     // the zip's size is known only once the files are packed: the download starts without one (KEPT of each)
-    const estimate = totalIn - game.reduce((n, f) => n + (codecFor(f.path) ? f.size * (1 - KEPT[codecFor(f.path)]) : 0), 0);
+    const kind = (f) => reencoded(f.path) || codecFor(f.path);
+    const estimate = totalIn - game.reduce((n, f) => n + (kind(f) ? f.size * (1 - KEPT[kind(f)]) : 0), 0) -
+                     (opus ? dlc.reduce((n, f) => n + f.size * (1 - KEPT.opus), 0) : 0);
     postMessage({ type: 'start', estimate });
 
     const zip = new ZipWriter(sink);
     await zip.addBytes(`${ROOT}/rr6-nx.nro`, nro); counted(nro.length);
     for (const f of extras) { await zip.addBytes(`${ROOT}/${f.path}`, f.bytes); counted(f.bytes.length); }
-    let packedIn = 0, packedOut = 0;
+    let packedIn = 0, packedOut = 0, opusIn = 0, opusOut = 0, hevcIn = 0, hevcOut = 0;
     for (const f of game) {
+      const re = reencoded(f.path);
+      if (re) {
+        const t0 = performance.now();
+        log(`Re-encoding ${f.path} (${(f.size / 1048576).toFixed(0)} MB) to ${re === 'opus' ? 'Opus' : 'H.265'}...`);
+        const bytes = await f.read(0, f.size);
+        let out = null, why = null, name = null;
+        try {
+          if (re === 'opus') {
+            const r = await makeOpcm(bytes, 128000);
+            out = r.opcm; why = r.why; name = `${f.path}.opcm`;
+          } else {
+            const r = await reencodeSfd(bytes, mpeg1, { fraction: MOVIE_FRACTION, gop: MOVIE_GOP });
+            out = r.bytes; why = r.why; name = `${f.path}.hevc`;
+          }
+        } catch (e) {
+          why = e.message || String(e);
+        }
+        if (out) {
+          let size = out.size;
+          if (re === 'hevc') {
+            // rr6-nx (2026-11-21, the user: "add ZXC packing it's worth it"): the movie as ZXC blocks, NAME.hevc.lz4b,
+            // about a tenth smaller (the SFD bytes it keeps from the original compress; the H.265 frames do not). The
+            // game reads it through its .lz4b reader (rex/filesystem/sfd_hevc.h). The Opus music does not get smaller.
+            name += SUFFIX;
+            const asFile = { size: out.size, read: async (o, n) => new Uint8Array(await out.slice(o, o + n).arrayBuffer()) };
+            size = await zip.addStream(`${ROOT}/game_root/${name}`, pack(asFile, compress, { codec: 'zxc', inFlight: cores * 4 }));
+          } else {
+            await zip.addFile(`${ROOT}/game_root/${name}`, out.size, blobChunks(out));
+          }
+          counted(f.size);
+          if (re === 'opus') { opusIn += f.size; opusOut += size; } else { hevcIn += f.size; hevcOut += size; }
+          log(`  ${name}: ${(size / 1048576).toFixed(1)} MB (${(size / f.size * 100).toFixed(1)} %), ` +
+              `${((performance.now() - t0) / 1000).toFixed(0)} s`);
+          continue;
+        }
+        log(`  ${f.path} is packed as it is: ${why}`);
+      }
       const codec = codecFor(f.path);
       if (codec) {
         const t0 = performance.now();
@@ -156,11 +221,30 @@ self.onmessage = async ({ data }) => {
       }
     }
     for (const f of dlc) {
+      // a music pack with its track as Opus: the package cut to its header, and P.opcm the whole package
+      if (opus) {
+        let r = null;
+        try {
+          r = await makeOpcm(await f.read(0, f.size), 128000);
+        } catch (e) {
+          log(`  ${f.path}: kept as it is (${e.message || e})`);
+        }
+        if (r && r.opcm && r.header) {
+          await zip.addBytes(`${ROOT}/dlc/${f.path}`, r.header);
+          await zip.addFile(`${ROOT}/dlc/${f.path}.opcm`, r.opcm.size, blobChunks(r.opcm));
+          counted(f.size);
+          opusIn += f.size;
+          opusOut += r.header.length + r.opcm.size;
+          continue;
+        }
+      }
       await zip.addFile(`${ROOT}/dlc/${f.path}`, f.size, chunks(f), (c) => counted(c.length));
     }
     const total = await zip.finish();
     log(`The game files: ${(packedIn / 1048576).toFixed(0)} MB packed to ${(packedOut / 1048576).toFixed(0)} MB, ` +
         `${((packedIn - packedOut) / 1048576).toFixed(0)} MB saved.`);
+    if (opusIn) log(`The music as Opus: ${(opusIn / 1048576).toFixed(0)} MB to ${(opusOut / 1048576).toFixed(0)} MB.`);
+    if (hevcIn) log(`The movies as H.265: ${(hevcIn / 1048576).toFixed(0)} MB to ${(hevcOut / 1048576).toFixed(0)} MB.`);
     for (const x of workers) x.w.terminate();
     postMessage({ type: 'done', seconds: seconds(), size: total });
   } catch (error) {

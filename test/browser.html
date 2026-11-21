@@ -19,7 +19,7 @@
 <script type="module">
 const logBox = document.getElementById('log');
 const bar = document.getElementById('bar');
-const log = (text, cls = '') => { const d = document.createElement('div'); d.textContent = text; d.className = cls; logBox.appendChild(d); };
+const log = (text, cls = '') => { const d = document.createElement('div'); d.textContent = text; d.className = cls; logBox.appendChild(d); console.log(`[test] ${text}`); };
 
 const list = await (await fetch('/_test_list')).json();
 const entries = list.map((f) => ({ path: f.path, size: f.size, url: `/_test/${f.path.split('/').map(encodeURIComponent).join('/')}` }));
@@ -73,7 +73,20 @@ worker.onmessage = ({ data }) => {
   else if (data.type === 'error') log(`worker error: ${data.message}`, 'bad');
 };
 worker.onerror = (e) => log(`worker error: ${e.message}`, 'bad');
-worker.postMessage({ entries, dlc: [], port: channel.port1 }, [channel.port1]);
+// 2026-11-21: ?audio=1&movies=1 the Opus and H.265 re-encodes; ?dlc=1 the packages served by --test-packages as the DLC
+const params = new URLSearchParams(location.search);
+const options = { audio: params.get('audio') === '1', movies: params.get('movies') === '1' };
+let dlc = [];
+if (params.get('dlc') === '1') {
+  const names = await (await fetch('/_pkg_list')).json();
+  dlc = await Promise.all(names.map(async (n) => {
+    const name = typeof n === 'string' ? n : n.name;
+    const head = await fetch(`/_pkg/${encodeURIComponent(name)}`, { method: 'HEAD' });
+    return { path: name, size: Number(head.headers.get('Content-Length')), url: `/_pkg/${encodeURIComponent(name)}` };
+  }));
+}
+log(`options ${JSON.stringify(options)}, ${dlc.length} DLC packages`);
+worker.postMessage({ entries, dlc, options, port: channel.port1 }, [channel.port1]);
 const ok = await done;
 await writes;
 log(ok ? `TEST ZIP WRITTEN: ${written} bytes in ${((performance.now() - started) / 1000).toFixed(0)} s` : 'TEST FAILED', ok ? 'good' : 'bad');

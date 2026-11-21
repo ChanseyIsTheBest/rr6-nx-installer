@@ -215,5 +215,7 @@ create.addEventListener('click', async () => {
     log(`Error: ${event.message}`, true);
     finish();
   };
-  worker.postMessage({ entries, dlc, port: channel.port1 }, [channel.port1]);
+  // 2026-11-21: the music as Opus and the movies as H.265 (the options under step 3)
+  const options = { audio: document.getElementById('audio').checked, movies: document.getElementById('movies').checked };
+  worker.postMessage({ entries, dlc, options, port: channel.port1 }, [channel.port1]);
 });
