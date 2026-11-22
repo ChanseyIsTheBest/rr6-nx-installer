@@ -92,12 +92,30 @@ def main():
             raise SystemExit(f'FAIL: {bad} has a wrong CRC')
         names = [i.filename for i in z.infolist()]
         print(f'{len(names)} entries, all CRCs right')
-        release = {ROOT + 'rr6-nx.nro': build['nro_sha256'], **{ROOT + f['path']: f['sha256'] for f in build['files']}}
+        # 2026-11-22: pipeline_list.bin only with the DKSH cache (the page's "compile" choice, "with_cache")
+        cache = ROOT + 'deko3d_shaders.bin' in names
+        release = {ROOT + 'rr6-nx.nro': build['nro_sha256'],
+                   **{ROOT + f['path']: f['sha256'] for f in build['files'] if cache or not f.get('with_cache')}}
         for name, want in release.items():
             got = hashlib.sha256(z.read(name)).hexdigest()
             if got != want:
                 raise SystemExit(f'FAIL: {name} is not the release file')
         print(f'release files: {len(release)} as the manifest names them')
+        # 2026-11-22: the shader files the page made from default.xex, against the reference build's
+        # (test/shaders_node.mjs --reference)
+        made = {ROOT + 'deko3d_glsl.bin': build.get('deko3d_glsl_sha256')}
+        if cache:
+            made[ROOT + 'deko3d_shaders.bin'] = build.get('deko3d_shaders_sha256')
+        for name, want in made.items():
+            if name not in names:
+                raise SystemExit(f'FAIL: no {name}')
+            got = hashlib.sha256(z.read(name)).hexdigest()
+            if want and got != want:
+                raise SystemExit(f'FAIL: {name} is not the reference build\'s ({got[:16]})')
+            print(f'{name}: {z.getinfo(name).file_size:,} bytes' +
+                  (', the reference build\'s' if want else ' (no reference in the manifest)'))
+        if not cache and ROOT + 'pipeline_list.bin' in names:
+            raise SystemExit('FAIL: pipeline_list.bin without the DKSH cache')
         game_files = sorted(os.listdir(game))
         packed_in = packed_out = 0
         for name in game_files:

@@ -217,5 +217,7 @@ create.addEventListener('click', async () => {
   };
   // 2026-11-21: the music as Opus and the movies as H.265 (the options under step 3)
   const options = { audio: document.getElementById('audio').checked, movies: document.getElementById('movies').checked };
-  worker.postMessage({ entries, dlc, options, port: channel.port1 }, [channel.port1]);
+  // 2026-11-22: the shaders' DKSH cache made here, or left for the Switch (the option above the re-encodes)
+  const compile = document.getElementById('compile').checked;
+  worker.postMessage({ entries, dlc, options, compile, port: channel.port1 }, [channel.port1]);
 });

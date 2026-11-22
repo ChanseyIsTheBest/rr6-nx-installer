@@ -86,6 +86,12 @@
 
   <section>
     <h2>3. Create the package</h2>
+    <!-- rr6-nx-installer (2026-11-22, as renut-nx-webinstaller): the game's shaders are made here from default.xex;
+         compiling them here is the recommended choice -->
+    <label class="option"><input id="compile" type="checkbox" checked>
+      <span>Compile the shaders for the Switch here (recommended: the game starts and plays without compile stutters).
+        Unticked, the Switch compiles each one the first time the game draws with it, which makes the first races
+        stutter. Either way this page makes the game's shaders from your <code>default.xex</code> first.</span></label>
     <!-- rr6-nx-installer (2026-11-21, as culdcept-nx-installer): the music's Opus and the movies' H.265 re-encodes -->
     <label class="option"><input id="audio" type="checkbox" checked>
       <span>Re-encode the music to Opus (recommended: the 20 tracks, 765 MB, become about 72 MB, and the DLC music packs

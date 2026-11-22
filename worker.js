@@ -2,11 +2,15 @@
 // the zip to the download service worker (sw.js). From kameo-nx-installer's worker.js (bejeweled3-nx-installer's,
 // nfsmw-nx-installer's download stream, GPL-3.0).
 //
-// rr6-nx carries its shaders (Ridge Racer 6 keeps all 176 in default.xex), so the page makes none: it checks the game,
+// It checks the game, makes the game's shaders from the player's default.xex (lib/shaders.js, 2026-11-22: the NRO
+// carries none; the GLSL on glsl_worker.js and the DKSH cache on uam_worker.js workers, as renut-nx-webinstaller does),
 // packs the game files (lib/lz4b.js on pack_worker.js, one per core: the three RRM archives as LZ4 blocks, every other
 // file but default.xex as ZXC blocks, 2026-11-11) and writes the zip.
+import createRenutHlslModule from './wasm/renut_hlsl.mjs';
+import createLzxModule from './wasm/lzx.mjs';
 import { CODECS, codecFor, pack, SUFFIX } from './lib/lz4b.js';
-import { workerPool } from './lib/pool.js';
+import { glslMaker, uamCompile, workerPool } from './lib/pool.js';
+import { makeShaderFiles } from './lib/shaders.js';
 import { ZipWriter } from './lib/zip.js';
 // 2026-11-21 (the user: "rencoding audio as opus and videos as h.265 copy what culdcept saga does"): the music as
 // Opus (NAME.opcm: pack_bgm.bin and each DLC music pack) and the movies as H.265 (NAME.sfd.hevc), as
@@ -106,6 +110,21 @@ function startWorkers(count) {
   })));
 }
 
+// The shader step's workers (glsl_worker.js, uam_worker.js), as lib/shaders.js takes them: { run, stop() }.
+async function shaderTool(script, count, wrap) {
+  const workers = await Promise.all(Array.from({ length: count }, () => new Promise((resolve, reject) => {
+    const w = new Worker(script, { type: 'module' });
+    w.onerror = (e) => reject(new Error(`${script}: ${e.message}`));
+    w.addEventListener('message', ({ data }) => {
+      if (data.ready) resolve({ w, post: (m, t) => w.postMessage(m, t),
+                                onMessage: (cb) => w.addEventListener('message', ({ data: d }) => cb(d)) });
+    }, { once: true });
+  })));
+  return { run: wrap(workerPool(workers)), stop: () => workers.forEach((x) => x.w.terminate()) };
+}
+
+const quiet = () => ({ print: () => {}, printErr: () => {} });
+
 self.onmessage = async ({ data }) => {
   const sink = portSink(data.port);
   const started = performance.now();
@@ -116,16 +135,40 @@ self.onmessage = async ({ data }) => {
     const files = gameFiles(data.entries);
     const xex = files.find((f) => f.path.toLowerCase() === 'default.xex');
     if (!xex) throw new Error('no default.xex in the folder: choose the folder the game was extracted to');
-    const xexHash = await sha256(await xex.read(0, xex.size));
+    const xexBytes = await xex.read(0, xex.size);
+    const xexHash = await sha256(xexBytes);
     const build = manifest.builds.find((b) => b.xex_sha256 === xexHash);
     if (!build) throw new Error(`this default.xex is not one this release supports (SHA-256 ${xexHash})`);
 
+    // compile: the DKSH cache made here (the page's recommended choice); without it the Switch compiles each shader
+    // as the game first needs it, and pipeline_list.bin is left out (with the list and no cache, the console's
+    // prebuild workers would compile every shader in it at the start)
+    const compile = data.compile !== false;
     log('Downloading the program and its files...');
     const nro = await fetchChecked(build.nro, build.nro_sha256);
-    const extras = await Promise.all(build.files.map(async (f) => ({ ...f, bytes: await fetchChecked(f.source, f.sha256) })));
+    const extras = await Promise.all(build.files.filter((f) => compile || !f.with_cache)
+      .map(async (f) => ({ ...f, bytes: await fetchChecked(f.source, f.sha256) })));
+
+    // the bar: the shaders take the time, the zip the bytes
+    const cores = Math.max(1, Math.min(16, (navigator.hardwareConcurrency || 4) - 1));
+    const shaderShare = compile ? 0.4 : 0.25;
+    // A GLSL worker (Pyodide, numpy, DXC) holds about 0.5 GB: at most 8, fewer on a device with less memory
+    // (navigator.deviceMemory, in GB, Chromium only). uam workers are small: one per core.
+    const glslThreads = Math.max(1, Math.min(cores, 8, navigator.deviceMemory || 8));
+    const { made } = await makeShaderFiles({
+      manifest, build, xex: xexBytes, nro, files, fetchRelease: fetchChecked, compile,
+      tools: {
+        cores, glslThreads,
+        translator: await createRenutHlslModule(quiet()),
+        lzx: await createLzxModule(quiet()),
+        startGlsl: (n) => shaderTool('./glsl_worker.js', n, glslMaker),
+        startUam: (n) => shaderTool('./uam_worker.js', n, uamCompile),
+      },
+      log,
+      progress: (f) => postMessage({ type: 'progress', fraction: f * shaderShare }),
+    });
 
     // the packing workers: one per core but one (the zip and the reads run here)
-    const cores = Math.max(1, Math.min(16, (navigator.hardwareConcurrency || 4) - 1));
     workers = await startWorkers(cores);
     const pool = workerPool(workers);
     const compress = (bytes, codec) =>
@@ -149,10 +192,13 @@ self.onmessage = async ({ data }) => {
                                  hevc && path.toLowerCase().endsWith('.sfd') ? 'hevc' : null);
     const dlc = gameFiles(data.dlc || []);
     const game = files.filter((f) => !f.path.startsWith('$SystemUpdate/'));
-    const totalIn = nro.length + extras.reduce((n, f) => n + f.bytes.length, 0) + game.reduce((n, f) => n + f.size, 0) +
-                    dlc.reduce((n, f) => n + f.size, 0);
+    const totalIn = nro.length + extras.reduce((n, f) => n + f.bytes.length, 0) + made.reduce((n, [, b]) => n + b.length, 0) +
+                    game.reduce((n, f) => n + f.size, 0) + dlc.reduce((n, f) => n + f.size, 0);
     let doneIn = 0;
-    const counted = (n) => { doneIn += n; postMessage({ type: 'progress', fraction: doneIn / totalIn }); };
+    const counted = (n) => {
+      doneIn += n;
+      postMessage({ type: 'progress', fraction: shaderShare + (1 - shaderShare) * doneIn / totalIn });
+    };
     // the zip's size is known only once the files are packed: the download starts without one (KEPT of each)
     const kind = (f) => reencoded(f.path) || codecFor(f.path);
     const estimate = totalIn - game.reduce((n, f) => n + (kind(f) ? f.size * (1 - KEPT[kind(f)]) : 0), 0) -
@@ -162,6 +208,7 @@ self.onmessage = async ({ data }) => {
     const zip = new ZipWriter(sink);
     await zip.addBytes(`${ROOT}/rr6-nx.nro`, nro); counted(nro.length);
     for (const f of extras) { await zip.addBytes(`${ROOT}/${f.path}`, f.bytes); counted(f.bytes.length); }
+    for (const [name, bytes] of made) { await zip.addBytes(`${ROOT}/${name}`, bytes); counted(bytes.length); }
     let packedIn = 0, packedOut = 0, opusIn = 0, opusOut = 0, hevcIn = 0, hevcOut = 0;
     for (const f of game) {
       const re = reencoded(f.path);

@@ -85,8 +85,10 @@ if (params.get('dlc') === '1') {
     return { path: name, size: Number(head.headers.get('Content-Length')), url: `/_pkg/${encodeURIComponent(name)}` };
   }));
 }
-log(`options ${JSON.stringify(options)}, ${dlc.length} DLC packages`);
-worker.postMessage({ entries, dlc, options, port: channel.port1 }, [channel.port1]);
+// 2026-11-22: ?compile=0 leaves the shaders' DKSH cache for the Switch (the GLSL package is made either way)
+const compile = params.get('compile') !== '0';
+log(`options ${JSON.stringify(options)}, compile ${compile}, ${dlc.length} DLC packages`);
+worker.postMessage({ entries, dlc, options, compile, port: channel.port1 }, [channel.port1]);
 const ok = await done;
 await writes;
 log(ok ? `TEST ZIP WRITTEN: ${written} bytes in ${((performance.now() - started) / 1000).toFixed(0)} s` : 'TEST FAILED', ok ? 'good' : 'bad');
