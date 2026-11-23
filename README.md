@@ -24,8 +24,10 @@ not uploaded, and none of the game's files come with rr6-nx.
    the Switch (under a minute on a desktop computer), then the zip downloads while it is made; keep the page open
    until it finishes. Leave **Compile the shaders for the Switch here** ticked: unticked, the Switch compiles each
    shader the first time the game draws with it, and the first races stutter.
-5. If you have an older rr6-nx, delete its `switch/rr6-nx/game_root` folder first: an unpacked file left there (an
-   `RRM.DAT`, or 1.0.0's videos and music) is used instead of the packed one.
+5. If you have an older rr6-nx, delete its `switch/rr6-nx/game_root` and `switch/rr6-nx/dlc` folders first: an
+   unpacked file left there (an `RRM.DAT`, or 1.0.0's videos and music) is used instead of the packed one. If you had
+   the DLC with 1.0.1, also delete `switch/rr6-nx/renut/0000000000000000`: 1.0.1 unpacked the DLC's music there (about
+   2 GB), which 1.0.2 no longer reads. **Keep `switch/rr6-nx/renut/B13EBABEBABEBABE`: that folder holds your save.**
 6. Extract `rr6-nx.zip` to the **root of the SD card**. It makes `switch/rr6-nx/`.
 7. On the Switch, open **Sphaira**, find Ridge Racer 6, press **X** to open Options and choose **Install Forwarder**, make
    sure **Address Space** is **39-bit**, choose **Create Forwarder**, then start the game from the **Home Screen**.

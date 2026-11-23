@@ -113,9 +113,12 @@
   <section>
     <h2>4. Copy it to the Switch</h2>
     <ol>
-      <li>If you have an older rr6-nx, delete its <code>switch/rr6-nx/game_root</code> folder first: an unpacked file
-        left there (an <code>RRM.DAT</code>, or 1.0.0's videos and music) is used instead of the packed one, and saves
-        nothing.</li>
+      <li>If you have an older rr6-nx, delete its <code>switch/rr6-nx/game_root</code> and <code>switch/rr6-nx/dlc</code>
+        folders first: an unpacked file left there (an <code>RRM.DAT</code>, or 1.0.0's videos and music) is used
+        instead of the packed one, and saves nothing.</li>
+      <li>If you had the DLC with 1.0.1, also delete <code>switch/rr6-nx/renut/0000000000000000</code>: 1.0.1 unpacked
+        the DLC's music there (about 2 GB), which 1.0.2 no longer reads. <strong>Keep
+        <code>switch/rr6-nx/renut/B13EBABEBABEBABE</code>: that folder holds your save.</strong></li>
       <li>Extract <code>rr6-nx.zip</code> to the root of the SD card: it makes <code>switch/rr6-nx/</code>.</li>
       <li>In <strong>Sphaira</strong>, find Ridge Racer 6, press X to open Options and choose <strong>Install Forwarder</strong>.
         Make sure <strong>Address Space</strong> is set to <strong>39-bit</strong>, choose <strong>Create Forwarder</strong>,
