@@ -6,7 +6,7 @@
       "edition": "Xbox 360 disc",
       "xex_sha256": "487952c4306ddd4a0f418702cb8cb18f28f2820e0129680e99dcf9aa20a8f6f9",
       "nro": "rr6-nx.nro",
-      "nro_sha256": "e8deab5fb93116b76e7c28ce09eff37807bca6d14346ddb91e7fe26c95e8a39a",
+      "nro_sha256": "9e0aae3209bde3bdb33f0d7c0f1e82827cd270a7b0292bd2c9332c76cb69b076",
       "files": [
         {
           "path": "config.toml",

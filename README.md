@@ -1,6 +1,6 @@
 # rr6-nx-installer
 
-Version 1.0.1, for **rr6-nx 1.0.1**: Ridge Racer 6 on the Nintendo Switch (homebrew), by ChanseyIsTheBest.
+Version 1.0.2, for **rr6-nx 1.0.2**: Ridge Racer 6 on the Nintendo Switch (homebrew), by ChanseyIsTheBest.
 
 This page makes the Switch package from **your own copy** of the game. It runs entirely in your browser: your game files are
 not uploaded, and none of the game's files come with rr6-nx.
@@ -11,8 +11,8 @@ not uploaded, and none of the game's files come with rr6-nx.
   `RRM.DAT`, `RRM2.DAT` and `RRM3.DAT` archives in it.
 - Optional: the game's **DLC** packages (music packs, cars), as the Xbox 360 packages you have.
 - A desktop **Chromium browser** (Chrome, Edge, Brave...), about 4 GB of free memory (the shaders are made on up to
-  eight threads) and about 6 GB of free disk space for the download.
-- A Switch that runs homebrew (Atmosphère) with **Sphaira**, and an SD card with about 6 GB free.
+  eight threads) and about 4 GB of free disk space for the download (6 GB without the re-encodes below).
+- A Switch that runs homebrew (Atmosphère) with **Sphaira**, and an SD card with about 4 GB free (6 GB without the re-encodes).
 
 ## How to use it
 
@@ -32,7 +32,18 @@ not uploaded, and none of the game's files come with rr6-nx.
 
 ## Smaller game files
 
-The game files are packed on all of the computer's cores and go to the SD card with `.lz4b` added to their names. rr6-nx
+With the page's defaults the music is re-encoded to **Opus** and the movies to **H.265** first, then the game files are
+packed:
+
+- **The music** (`pack_bgm.bin`, 730 MB, and the DLC's music packs): **Opus at 128 kbit/s**, written as `NAME.opcm`
+  (`lib/opcm.js`; rr6-nx reads it as the 16-bit PCM it was, `sdk/include/rex/filesystem/opus_pcm.h`). The game's music
+  becomes 67 MB, the 41 DLC packs about a tenth of their size (the package's header beside its `.opcm`). Needs the
+  browser's Opus encoder (WebCodecs).
+- **The movies** (37 Sofdec `.sfd`, 2.3 GB): **H.265** pictures in the movie's own stream (`lib/sfdh.js`, `NAME.hevc`,
+  then ZXC-packed as below), about 35 % of their size: 825 MB. The Switch's video hardware decodes them (NVDEC), not the
+  CPU. Needs the browser's H.265 encoder (WebCodecs, a recent graphics card).
+
+Unticked, or without the encoder, a file is packed as it is. The game files are packed on all of the computer's cores and go to the SD card with `.lz4b` added to their names. rr6-nx
 reads them as the files they were (`sdk/src/filesystem/lz4_blocks.cpp` in rr6-nx), decompressing only the blocks a read
 needs. Each file gets the codec that suits how the game reads it:
 
@@ -43,9 +54,10 @@ needs. Each file gets the codec that suits how the game reads it:
   which they never notice.
 - `default.xex` is copied as it is.
 
-About 5.4 GB on the SD card in all, 800 MB less than the disc's files, and loading is a little quicker than with
-rr6-nx 1.0.0, whose decoder for the archives was slower than LZ4's own (rr6-nx's console runs of 2026-11-11). The ZXC
-files need rr6-nx 1.0.1 or later: the zip carries its NRO.
+About 3.4 GB on the SD card in all with the re-encodes (the disc's files are 6.2 GB), 5.4 GB without them. Loading is
+a little quicker than with rr6-nx 1.0.0, whose decoder for the archives was slower than LZ4's own (rr6-nx's console runs
+of 2026-11-11). The ZXC files need rr6-nx 1.0.1 or later, the `.opcm` and `.hevc` files 1.0.2: the zip carries its
+NRO.
 
 The format (`lib/lz4b.js`), little-endian: a 32-byte header (`RXLZ4BLK`, the version: 1 for LZ4 blocks, 2 for ZXC blocks;
 the block size, the file's size, the block count), the blocks back to back (a block that does not get smaller is stored as
