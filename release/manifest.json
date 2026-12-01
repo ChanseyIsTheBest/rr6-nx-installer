@@ -1,12 +1,12 @@
 {
-  "version": "1.0.2.1",
+  "version": "1.0.3",
   "shader_common_sha256": "27140eec21fce96e06aee35183bb01dec65277e29ad2fc1f77e6c7f4e2df3b75",
   "builds": [
     {
       "edition": "Xbox 360 disc",
       "xex_sha256": "487952c4306ddd4a0f418702cb8cb18f28f2820e0129680e99dcf9aa20a8f6f9",
       "nro": "rr6-nx.nro",
-      "nro_sha256": "7a9f807441bb7fe17aa2aab3948e27c13c0e9673555b07dbcb994b41fb73777a",
+      "nro_sha256": "76a488d8f549df25bc4856c7a810655a8c560b0c158b5779fa46d7983a7e7477",
       "files": [
         {
           "path": "config.toml",
